@@ -1,0 +1,106 @@
+{
+  "entities": {
+    "Notebook": {
+      "title": "Notebook",
+      "description": "A container for sources, notes, and chats.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "summary": { "type": "string" },
+        "suggestedQuestions": { "type": "array", "items": { "type": "string" } },
+        "podcastScript": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "createdAt"]
+    },
+    "Source": {
+      "title": "Source",
+      "description": "A document or link added as a source to a notebook.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "notebookId": { "type": "string" },
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "content": { "type": "string", "description": "Extracted text content from the source." },
+        "sourceUrl": { "type": "string" },
+        "type": { "type": "string", "enum": ["file", "link", "text"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["notebookId", "userId", "title", "content", "type", "createdAt"]
+    },
+    "Note": {
+      "title": "Note",
+      "description": "A user-created note or insight within a notebook.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "notebookId": { "type": "string" },
+        "userId": { "type": "string" },
+        "content": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["notebookId", "userId", "content", "createdAt"]
+    },
+    "Chat": {
+      "title": "Chat",
+      "description": "A chat session linked to a notebook.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "notebookId": { "type": "string" },
+        "userId": { "type": "string" },
+        "messages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "role": { "type": "string", "enum": ["user", "model"] },
+              "content": { "type": "string" }
+            }
+          }
+        },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["notebookId", "userId", "messages", "createdAt"]
+    },
+    "Podcast": {
+      "title": "Podcast",
+      "description": "A generated audio overview of the notebook sources.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "notebookId": { "type": "string" },
+        "userId": { "type": "string" },
+        "audioBase64": { "type": "string", "description": "Base64 encoded audio data (WAV)" },
+        "script": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["notebookId", "userId", "audioBase64", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/notebooks/{notebookId}": {
+      "schema": "Notebook",
+      "description": "User's notebooks"
+    },
+    "/notebooks/{notebookId}/sources/{sourceId}": {
+      "schema": "Source",
+      "description": "Sources within a notebook"
+    },
+    "/notebooks/{notebookId}/notes/{noteId}": {
+      "schema": "Note",
+      "description": "Notes within a notebook"
+    },
+    "/notebooks/{notebookId}/chats/{chatId}": {
+      "schema": "Chat",
+      "description": "Chats within a notebook"
+    },
+    "/notebooks/{notebookId}/podcasts/{podcastId}": {
+      "schema": "Podcast",
+      "description": "Podcasts generated within a notebook"
+    }
+  }
+}

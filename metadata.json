@@ -1,0 +1,6 @@
+{
+  "name": "OpenNotebook AI",
+  "description": "A free, unlimited alternative to NotebookLM. Upload documents, get AI summaries, and chat with your sources using Gemini.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

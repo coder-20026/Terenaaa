@@ -1,0 +1,178 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // -------------------------------------------------------------------------
+    // 0. Global Safety Net & Helpers
+    // -------------------------------------------------------------------------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // -------------------------------------------------------------------------
+    // 1. Notebook Rules
+    // -------------------------------------------------------------------------
+    match /notebooks/{notebookId} {
+      allow read, list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      
+      allow create: if isSignedIn() 
+        && isValidId(notebookId)
+        && isValidNotebook(incoming())
+        && isOwner(incoming().userId);
+
+      allow update: if isSignedIn() 
+        && isOwner(existing().userId)
+        && isOwner(incoming().userId)
+        && isValidNotebook(incoming())
+        && (
+          // Action: Rename or Update Stats
+          (incoming().diff(existing()).affectedKeys().hasOnly(['title', 'summary', 'suggestedQuestions', 'podcastScript']))
+        );
+
+      allow delete: if isSignedIn() && isOwner(existing().userId);
+
+      // Sub-collections use relational checks (userId) to avoid expensive get() lookups on parent
+      
+      match /sources/{sourceId} {
+        allow read, list: if isSignedIn() && resource.data.userId == request.auth.uid;
+        allow create: if isSignedIn() 
+          && isValidId(sourceId)
+          && isValidSource(incoming())
+          && incoming().notebookId == notebookId
+          && isOwner(incoming().userId);
+        allow delete: if isSignedIn() && isOwner(existing().userId);
+      }
+
+      match /podcasts/{podcastId} {
+        allow read, list: if isSignedIn() && resource.data.userId == request.auth.uid;
+        allow create: if isSignedIn() 
+          && isValidId(podcastId)
+          && isValidPodcast(incoming())
+          && incoming().notebookId == notebookId
+          && isOwner(incoming().userId);
+        allow delete: if isSignedIn() && isOwner(existing().userId);
+
+        match /chunks/{chunkId} {
+          allow read, list: if isSignedIn() && resource.data.userId == request.auth.uid;
+          allow create: if isSignedIn() 
+            && isValidId(chunkId)
+            && isValidChunk(incoming())
+            && isOwner(incoming().userId);
+          allow delete: if isSignedIn() && isOwner(existing().userId);
+        }
+      }
+
+      match /notes/{noteId} {
+        allow read, list: if isSignedIn() && resource.data.userId == request.auth.uid;
+        allow create: if isSignedIn() 
+          && isValidId(noteId)
+          && isValidNote(incoming())
+          && incoming().notebookId == notebookId
+          && isOwner(incoming().userId);
+        allow update: if isSignedIn() 
+          && isOwner(existing().userId)
+          && isValidNote(incoming())
+          && incoming().diff(existing()).affectedKeys().hasOnly(['content']);
+        allow delete: if isSignedIn() && isOwner(existing().userId);
+      }
+
+      match /chats/{chatId} {
+        allow read, list: if isSignedIn() && resource.data.userId == request.auth.uid;
+        allow create: if isSignedIn() 
+          && isValidId(chatId)
+          && isValidChat(incoming())
+          && incoming().notebookId == notebookId
+          && isOwner(incoming().userId);
+        allow update: if isSignedIn() 
+          && isOwner(existing().userId)
+          && isValidChat(incoming())
+          && incoming().diff(existing()).affectedKeys().hasOnly(['messages']);
+        allow delete: if isSignedIn() && isOwner(existing().userId);
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 2. Validation Blueprints
+    // -------------------------------------------------------------------------
+
+    function isValidNotebook(data) {
+      let required = ['userId', 'title', 'createdAt'];
+      return data.keys().hasAll(required)
+        && data.userId is string
+        && data.title is string && data.title.size() <= 200
+        && (data.get('summary', null) == null || data.summary is string)
+        && (data.get('suggestedQuestions', null) == null || data.suggestedQuestions is list)
+        && (data.get('podcastScript', null) == null || data.podcastScript is string)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSource(data) {
+      let required = ['notebookId', 'userId', 'title', 'content', 'type', 'createdAt'];
+      return data.keys().hasAll(required)
+        && data.notebookId is string
+        && data.userId is string
+        && data.title is string && data.title.size() <= 200
+        && data.content is string && data.content.size() <= 1000000 
+        && data.type is string
+        && data.createdAt is timestamp;
+    }
+
+    function isValidNote(data) {
+      return data.keys().hasAll(['notebookId', 'userId', 'content', 'createdAt'])
+        && data.keys().size() == 4
+        && data.notebookId is string
+        && data.userId is string
+        && data.content is string && data.content.size() <= 100000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidChat(data) {
+      return data.keys().hasAll(['notebookId', 'userId', 'messages', 'createdAt'])
+        && data.keys().size() == 4
+        && data.notebookId is string
+        && data.userId is string
+        && data.messages is list
+        && data.messages.size() <= 1000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPodcast(data) {
+      return data.keys().hasAll(['notebookId', 'userId', 'audioBase64', 'createdAt'])
+        && data.keys().size() >= 4 && data.keys().size() <= 6
+        && data.notebookId is string
+        && data.userId is string
+        && data.audioBase64 is string && data.audioBase64.size() <= 1000000 
+        && (data.get('isChunked', false) is bool)
+        && (data.get('script', '') is string && data.get('script', '').size() <= 100000)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidChunk(data) {
+      return data.keys().hasAll(['index', 'data', 'userId', 'createdAt'])
+        && data.keys().size() == 4
+        && data.index is int
+        && data.data is string && data.data.size() <= 1000000
+        && data.userId is string
+        && data.createdAt is timestamp;
+    }
+  }
+}
